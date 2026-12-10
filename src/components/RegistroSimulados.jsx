@@ -1,59 +1,53 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2 } from 'lucide-react';
+import { formatarDataLocal } from '../utils/datas';
+import {
+  gravarJSONSeguro,
+  lerJSONSeguro,
+  validarHistoricoSimulados,
+  validarModelosSimulados
+} from '../utils/armazenamento';
+import {
+  BANCAS_SUGERIDAS,
+  IDS_LEGADOS_PROVAS_OFICIAIS,
+  MODELOS_PROVAS_OFICIAIS
+} from '../data/provasAcervo';
+import {
+  calcularResultadoSimulado,
+  dataDeProvaValida,
+  normalizarTempoSimulado,
+  validarModeloSimulado
+} from '../utils/simulados';
+import { MATERIAS_SUGERIDAS_SIMULADOS } from '../data/materias';
 
 // --- CONSTANTES E DADOS INICIAIS ---
-const MATERIAS_SUGERIDAS = [
-  'Matemática', 'Português', 'Física', 'Química', 
-  'Biologia', 'História', 'Geografia', 'Filosofia/Sociologia', 'Inglês/Espanhol'
-];
+const PROVAS_OFICIAIS = MODELOS_PROVAS_OFICIAIS;
+const IDS_PROVAS_PADRAO = PROVAS_OFICIAIS.map((prova) => prova.id);
 
-const BANCAS_SUGERIDAS = [
-  'ENEM', 'Cebraspe (CESPE)', 'Vunesp', 'FGV', 'FCC', 'IBFC', 'Instituto AOCP', 'Outra'
-];
+function migrarModelosSalvos(modelosSalvos) {
+  const idsOficiais = new Set(PROVAS_OFICIAIS.map((prova) => prova.id));
+  const modelosPersonalizados = [];
 
-// IDs dos modelos padrão que NÃO podem ser editados nem apagados
-const IDS_PROVAS_PADRAO = ['enem_dia1', 'enem_dia2', 'fuvest_fase1'];
+  modelosSalvos.forEach((modelo) => {
+    const idAtual = Object.prototype.hasOwnProperty.call(IDS_LEGADOS_PROVAS_OFICIAIS, modelo.id)
+      ? IDS_LEGADOS_PROVAS_OFICIAIS[modelo.id]
+      : modelo.id;
+    if (!idsOficiais.has(idAtual)) modelosPersonalizados.push(modelo);
+  });
 
-const PROVAS_OFICIAIS = [
-  {
-    id: 'enem_dia1',
-    nome: 'ENEM - Dia 1',
-    banca: 'Inep / Governo Federal',
-    materias: [
-      { nome: 'Linguagens e Códigos', questoes: 45 },
-      { nome: 'Ciências Humanas', questoes: 45 }
-    ],
-    temRedacao: true
-  },
-  {
-    id: 'enem_dia2',
-    nome: 'ENEM - Dia 2',
-    banca: 'Inep / Governo Federal',
-    materias: [
-      { nome: 'Ciências da Natureza', questoes: 45 },
-      { nome: 'Matemática', questoes: 45 }
-    ],
-    temRedacao: false
-  },
-  {
-    id: 'fuvest_fase1',
-    nome: 'FUVEST - 1ª Fase',
-    banca: 'Vunesp / USP',
-    materias: [{ nome: 'Conhecimentos Gerais', questoes: 90 }],
-    temRedacao: false
-  }
-];
+  // Os oficiais vêm sempre do acervo atual; modelos personalizados mantêm seus dados e IDs.
+  return [...PROVAS_OFICIAIS, ...modelosPersonalizados];
+}
 
 export default function RegistroSimulados() {
   // 1. ESTADOS DE DADOS
   const [modelos, setModelos] = useState(() => {
-    const salvos = localStorage.getItem('apexstudy_modelos_simulados');
-    return salvos ? JSON.parse(salvos) : PROVAS_OFICIAIS;
+    const salvos = lerJSONSeguro('apexstudy_modelos_simulados', null, validarModelosSimulados);
+    return salvos ? migrarModelosSalvos(salvos) : PROVAS_OFICIAIS;
   });
 
   const [historico, setHistorico] = useState(() => {
-    const salvos = localStorage.getItem('apexstudy_historico_simulados');
-    return salvos ? JSON.parse(salvos) : [];
+    return lerJSONSeguro('apexstudy_historico_simulados', [], validarHistoricoSimulados);
   });
 
   // 2. ESTADOS DE NAVEGAÇÃO E EDIÇÃO DE MODELO
@@ -63,7 +57,7 @@ export default function RegistroSimulados() {
 
   // 3. ESTADOS DE FORMULÁRIO
   const [formRegistro, setFormRegistro] = useState({
-    data: new Date().toISOString().split('T')[0],
+    data: formatarDataLocal(),
     tempo: '',
     respostas: {},
     notaRedacao: ''
@@ -78,11 +72,11 @@ export default function RegistroSimulados() {
 
   // 4. EFEITOS DE PERSISTÊNCIA
   useEffect(() => {
-    localStorage.setItem('apexstudy_modelos_simulados', JSON.stringify(modelos));
+    gravarJSONSeguro('apexstudy_modelos_simulados', modelos);
   }, [modelos]);
 
   useEffect(() => {
-    localStorage.setItem('apexstudy_historico_simulados', JSON.stringify(historico));
+    gravarJSONSeguro('apexstudy_historico_simulados', historico);
   }, [historico]);
 
   // --- MÁSCARAS E VALIDAÇÕES DO REGISTRO ---
@@ -116,7 +110,7 @@ export default function RegistroSimulados() {
       nome: modelo.nome,
       banca: modelo.banca,
       temRedacao: modelo.temRedacao,
-      materias: [...modelo.materias]
+      materias: modelo.materias.map((materia) => ({ ...materia }))
     });
     setAba('modelos');
   };
@@ -150,18 +144,32 @@ export default function RegistroSimulados() {
 
   const salvarModelo = (e) => {
     e.preventDefault();
-    if (!formModelo.nome.trim()) return alert('Informe o nome do simulado!');
+    const erroModelo = validarModeloSimulado(formModelo);
+    if (erroModelo) return alert(erroModelo);
+
+    const modeloNormalizado = {
+      ...formModelo,
+      nome: formModelo.nome.trim(),
+      banca: typeof formModelo.banca === 'string' ? formModelo.banca.trim() || 'Customizado' : 'Customizado',
+      materias: formModelo.materias.map((materia) => ({
+        ...materia,
+        nome: materia.nome.trim(),
+        questoes: Number(materia.questoes)
+      }))
+    };
 
     if (modeloEmEdicaoId) {
       // Atualiza modelo existente
-      setModelos(p => p.map(m => m.id === modeloEmEdicaoId ? { ...m, ...formModelo } : m));
+      if (!modelos.some((modelo) => modelo.id === modeloEmEdicaoId)) {
+        return alert('O modelo que você estava editando não existe mais.');
+      }
+      setModelos(p => p.map(m => m.id === modeloEmEdicaoId ? { ...m, ...modeloNormalizado } : m));
       setModeloEmEdicaoId(null);
     } else {
       // Cria um novo modelo
       const novo = {
         id: `custom_${Date.now()}`,
-        ...formModelo,
-        banca: formModelo.banca || 'Customizado'
+        ...modeloNormalizado
       };
       setModelos(p => [...p, novo]);
     }
@@ -179,32 +187,43 @@ export default function RegistroSimulados() {
   // --- REGISTRAR DESEMPENHO DO SIMULADO ---
   const salvarResultado = (e) => {
     e.preventDefault();
-    if (!modeloSelecionado) return;
+    const modeloAtual = modelos.find((modelo) => modelo.id === modeloSelecionado?.id);
+    if (!modeloAtual) return alert('Selecione um modelo de simulado válido.');
+    if (modelos.filter((modelo) => modelo.id === modeloAtual.id).length !== 1) {
+      return alert('Há mais de um modelo com o mesmo identificador. Revise os modelos antes de registrar.');
+    }
 
-    const totalQuestoes = modeloSelecionado.materias.reduce((acc, m) => acc + m.questoes, 0);
-    const totalAcertos = Object.values(formRegistro.respostas).reduce((acc, a) => acc + (Number(a) || 0), 0);
+    const erroModelo = validarModeloSimulado(modeloAtual);
+    if (erroModelo) return alert(`Não é possível registrar este simulado: ${erroModelo}`);
+    if (!dataDeProvaValida(formRegistro.data)) {
+      return alert('Informe uma data válida, entre 01/01/2000 e hoje.');
+    }
+    const tempoNormalizado = normalizarTempoSimulado(formRegistro.tempo);
+    if (tempoNormalizado.erro) return alert(tempoNormalizado.erro);
+
+    const calculo = calcularResultadoSimulado(modeloAtual, formRegistro.respostas, formRegistro.notaRedacao);
+    if (calculo.erro) return alert(calculo.erro);
+    const { totalQuestoes, totalAcertos, aproveitamento, notaRedacao, detalhesMaterias } = calculo.resultado;
 
     const novoRegistro = {
       id: Date.now(),
-      modeloId: modeloSelecionado.id,
-      nomeSimulado: modeloSelecionado.nome,
-      banca: modeloSelecionado.banca,
+      modeloId: modeloAtual.id,
+      nomeSimulado: modeloAtual.nome.trim(),
+      banca: typeof modeloAtual.banca === 'string' && modeloAtual.banca.trim()
+        ? modeloAtual.banca.trim()
+        : 'Customizado',
       data: formRegistro.data,
-      tempo: formRegistro.tempo || 'Não informado',
+      tempo: tempoNormalizado.valor,
       totalQuestoes,
       totalAcertos,
-      aproveitamento: Math.round((totalAcertos / totalQuestoes) * 100) || 0,
-      notaRedacao: modeloSelecionado.temRedacao ? (Number(formRegistro.notaRedacao) || 0) : null,
-      detalhesMaterias: modeloSelecionado.materias.map(m => ({
-        materia: m.nome,
-        questoes: m.questoes,
-        acertos: formRegistro.respostas[m.nome] || 0
-      }))
+      aproveitamento,
+      notaRedacao,
+      detalhesMaterias
     };
 
     setHistorico(p => [novoRegistro, ...p]);
     setModeloSelecionado(null);
-    setFormRegistro({ data: new Date().toISOString().split('T')[0], tempo: '', respostas: {}, notaRedacao: '' });
+    setFormRegistro({ data: formatarDataLocal(), tempo: '', respostas: {}, notaRedacao: '' });
     setAba('historico');
   };
 
@@ -215,11 +234,11 @@ export default function RegistroSimulados() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div className="app-stack">
 
       {/* Datalists Globais */}
       <datalist id="bancas-sugeridas">{BANCAS_SUGERIDAS.map(b => <option key={b} value={b} />)}</datalist>
-      <datalist id="materias-sugeridas">{MATERIAS_SUGERIDAS.map(m => <option key={m} value={m} />)}</datalist>
+      <datalist id="materias-sugeridas">{MATERIAS_SUGERIDAS_SIMULADOS.map(m => <option key={m} value={m} />)}</datalist>
 
       {/* NAVEGAÇÃO DE SUB-ABAS */}
       <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid var(--border-color, #334155)', paddingBottom: '10px' }}>
@@ -248,29 +267,34 @@ export default function RegistroSimulados() {
                   <div
                     key={m.id}
                     onClick={() => setModeloSelecionado(m)}
-                    style={{ ...cardStyle, position: 'relative' }}
+                    className="app-panel app-card app-card--interactive"
+                    style={{ position: 'relative' }}
                   >
                     {/* Botões de Ação para Modelos Customizados */}
                     {!ehPadrao && (
                       <div style={{ position: 'absolute', top: '10px', right: '10px', display: 'flex', gap: '4px' }}>
                         <button
+                          type="button"
                           onClick={(e) => iniciarEdicaoModelo(e, m)}
                           title="Editar Modelo"
-                          style={btnIconStyle}
+                          aria-label={`Editar modelo ${m.nome}`}
+                          className="app-icon-button app-icon-button--compact"
                         >
-                          <Edit2 size={14} color="#60a5fa" />
+                          <Edit2 aria-hidden="true" size={14} color="var(--color-info)" />
                         </button>
                         <button
+                          type="button"
                           onClick={(e) => excluirModelo(e, m.id, m.nome)}
                           title="Excluir Modelo"
-                          style={btnIconStyle}
+                          aria-label={`Excluir modelo ${m.nome}`}
+                          className="app-icon-button app-icon-button--compact"
                         >
-                          <Trash2 size={14} color="#ef4444" />
+                          <Trash2 aria-hidden="true" size={14} color="var(--color-danger)" />
                         </button>
                       </div>
                     )}
 
-                    <span style={badgeStyle}>{m.banca}</span>
+                    <span className="app-badge">{m.banca}</span>
                     <h4 style={{ margin: '8px 0 4px 0', fontSize: '0.95rem', paddingRight: !ehPadrao ? '50px' : '0' }}>{m.nome}</h4>
                     <p style={{ margin: 0, fontSize: '0.75rem', color: '#94a3b8' }}>
                       {m.materias.reduce((a, b) => a + b.questoes, 0)} Questões • {m.temRedacao ? 'Com Redação' : 'Sem Redação'}
@@ -281,7 +305,7 @@ export default function RegistroSimulados() {
             </div>
           </div>
         ) : (
-          <form onSubmit={salvarResultado} style={formContainerStyle}>
+          <form onSubmit={salvarResultado} className="app-panel app-panel--form">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div>
                 <h3 style={{ margin: 0, color: '#60a5fa', fontSize: '1.1rem' }}>{modeloSelecionado.nome}</h3>
@@ -295,24 +319,24 @@ export default function RegistroSimulados() {
             {/* Data e Tempo */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
               <div>
-                <label style={labelStyle}>Data da Prova</label>
+                <label className="app-label">Data da Prova</label>
                 <input
                   type="date"
                   min="2000-01-01"
-                  max="2026-12-31"
+                  max={formatarDataLocal()}
                   value={formRegistro.data}
                   onChange={e => setFormRegistro(p => ({ ...p, data: e.target.value }))}
-                  style={inputStyle}
+                  className="app-input"
                 />
               </div>
               <div>
-                <label style={labelStyle}>Tempo Gasto (HH:MM)</label>
+                <label className="app-label">Tempo Gasto (HH:MM ou minutos)</label>
                 <input
                   type="text"
-                  placeholder="04:30"
+                  placeholder="04:30 ou 90"
                   value={formRegistro.tempo}
                   onChange={handleTempoChange}
-                  style={inputStyle}
+                  className="app-input"
                 />
               </div>
             </div>
@@ -321,7 +345,7 @@ export default function RegistroSimulados() {
             <h4 style={{ fontSize: '0.85rem', marginBottom: '8px' }}>Acertos por Matéria:</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
               {modeloSelecionado.materias.map((mat) => (
-                <div key={mat.nome} style={rowStyle}>
+                <div key={mat.nome} className="app-row">
                   <span style={{ fontSize: '0.85rem' }}>
                     {mat.nome} <span style={{ fontSize: '0.7rem', color: '#64748b' }}>({mat.questoes} q)</span>
                   </span>
@@ -333,7 +357,8 @@ export default function RegistroSimulados() {
                       value={formRegistro.respostas[mat.nome] ?? ''}
                       onChange={e => handleAcertosChange(mat.nome, e.target.value, mat.questoes)}
                       placeholder="0"
-                      style={{ ...inputStyle, width: '60px', textAlign: 'center' }}
+                      className="app-input"
+                      style={{ width: '60px', textAlign: 'center' }}
                     />
                     <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>/ {mat.questoes}</span>
                   </div>
@@ -343,8 +368,8 @@ export default function RegistroSimulados() {
 
             {/* Redação */}
             {modeloSelecionado.temRedacao && (
-              <div style={{ ...rowStyle, flexDirection: 'column', alignItems: 'flex-start', marginBottom: '16px' }}>
-                <label style={labelStyle}>Nota da Redação (0 a 1000 pts):</label>
+              <div className="app-row" style={{ flexDirection: 'column', alignItems: 'flex-start', marginBottom: '16px' }}>
+                <label className="app-label">Nota da Redação (0 a 1000 pts):</label>
                 <input
                   type="number"
                   min="0"
@@ -352,19 +377,19 @@ export default function RegistroSimulados() {
                   placeholder="Ex: 880"
                   value={formRegistro.notaRedacao}
                   onChange={e => handleRedacaoChange(e.target.value)}
-                  style={{ ...inputStyle, width: '100%' }}
+                  className="app-input"
                 />
               </div>
             )}
 
-            <button type="submit" style={btnSubmitGreen}>Salvar Resultado</button>
+            <button type="submit" className="app-button app-button--success app-button--large app-button--full">Salvar Resultado</button>
           </form>
         )
       )}
 
       {/* ---------------- ABA 2: CRIAR / EDITAR MODELO ---------------- */}
       {aba === 'modelos' && (
-        <form onSubmit={salvarModelo} style={formContainerStyle}>
+        <form onSubmit={salvarModelo} className="app-panel app-panel--form">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
             <h3 style={{ fontSize: '1rem', color: '#60a5fa', margin: 0 }}>
               {modeloEmEdicaoId ? 'Editar Modelo de Prova' : 'Criar Novo Modelo de Prova'}
@@ -378,30 +403,30 @@ export default function RegistroSimulados() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
             <div>
-              <label style={labelStyle}>Nome da Prova / Simulado</label>
+              <label className="app-label">Nome da Prova / Simulado</label>
               <input
                 type="text"
                 placeholder="Ex: Simulado Bernoulli #1"
                 value={formModelo.nome}
                 onChange={e => setFormModelo(p => ({ ...p, nome: e.target.value }))}
-                style={inputStyle}
+                className="app-input"
               />
             </div>
             <div>
-              <label style={labelStyle}>Banca / Instituição</label>
+              <label className="app-label">Banca / Instituição</label>
               <input
                 type="text"
                 list="bancas-sugeridas"
                 placeholder="Ex: Vunesp ou Cursinho X"
                 value={formModelo.banca}
                 onChange={e => setFormModelo(p => ({ ...p, banca: e.target.value }))}
-                style={inputStyle}
+                className="app-input"
               />
             </div>
           </div>
 
           {/* Opção de Redação */}
-          <div style={{ ...rowStyle, marginBottom: '16px', gap: '10px' }}>
+          <div className="app-row" style={{ marginBottom: '16px', gap: '10px' }}>
             <input
               type="checkbox"
               id="checkRedacao"
@@ -431,11 +456,14 @@ export default function RegistroSimulados() {
                   placeholder="Nome da Matéria"
                   value={m.nome}
                   onChange={e => {
-                    const copia = [...formModelo.materias];
-                    copia[idx].nome = e.target.value;
-                    setFormModelo(p => ({ ...p, materias: copia }));
+                    const nome = e.target.value;
+                    setFormModelo(p => ({
+                      ...p,
+                      materias: p.materias.map((materia, i) => i === idx ? { ...materia, nome } : materia)
+                    }));
                   }}
-                  style={{ flex: 1, ...inputStyle }}
+                  className="app-input"
+                  style={{ flex: 1 }}
                 />
 
                 <input
@@ -445,30 +473,34 @@ export default function RegistroSimulados() {
                   placeholder="Qtd Qs"
                   value={m.questoes}
                   onChange={e => {
-                    const copia = [...formModelo.materias];
-                    copia[idx].questoes = parseInt(e.target.value, 10) || 1;
-                    setFormModelo(p => ({ ...p, materias: copia }));
+                    const questoes = parseInt(e.target.value, 10) || 1;
+                    setFormModelo(p => ({
+                      ...p,
+                      materias: p.materias.map((materia, i) => i === idx ? { ...materia, questoes } : materia)
+                    }));
                   }}
-                  style={{ ...inputStyle, width: '80px', textAlign: 'center' }}
+                  className="app-input"
+                  style={{ width: '80px', textAlign: 'center' }}
                 />
 
                 <button
                   type="button"
                   onClick={() => removerMateria(idx)}
                   title="Remover Matéria"
-                  style={btnDeleteStyle}
+                  aria-label={`Remover matéria ${m.nome || `número ${idx + 1}`}`}
+                  className="app-icon-button app-icon-button--danger"
                 >
-                  <Trash2 size={16} />
+                  <Trash2 aria-hidden="true" size={16} />
                 </button>
               </div>
             ))}
           </div>
 
-          <button type="button" onClick={adicionarMateria} style={btnAddMateriaStyle}>
+          <button type="button" onClick={adicionarMateria} className="app-button app-button--outline app-button--small" style={{ marginBottom: '16px' }}>
             <Plus size={14} /> Adicionar outra matéria
           </button>
 
-          <button type="submit" style={btnSubmitBlue}>
+          <button type="submit" className="app-button app-button--primary app-button--large app-button--full">
             {modeloEmEdicaoId ? 'Atualizar Modelo' : 'Salvar Modelo'}
           </button>
         </form>
@@ -481,18 +513,18 @@ export default function RegistroSimulados() {
             <p style={{ textAlign: 'center', color: '#64748b', padding: '20px' }}>Nenhum simulado registrado ainda.</p>
           ) : (
             historico.map((reg) => (
-              <div key={reg.id} style={cardStyle}>
+              <div key={reg.id} className="app-panel app-card app-card--interactive">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
                   <div>
                     <h4 style={{ margin: 0, fontSize: '0.95rem', color: '#fff' }}>{reg.nomeSimulado}</h4>
                     <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>{reg.data} • Tempo: {reg.tempo}</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '0.9rem', fontWeight: 'bold', color: reg.aproveitamento >= 70 ? '#22c55e' : '#f59e0b' }}>
+                    <span style={{ fontSize: '0.9rem', fontWeight: 'bold', color: reg.aproveitamento >= 70 ? 'var(--color-success)' : 'var(--color-warning)' }}>
                       {reg.aproveitamento}% acertos
                     </span>
-                    <button onClick={() => deletarHistorico(reg.id)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}>
-                      <Trash2 size={16} />
+                    <button type="button" onClick={() => deletarHistorico(reg.id)} aria-label={`Excluir simulado ${reg.nomeSimulado} de ${reg.data}`} style={{ background: 'none', border: 'none', color: 'var(--color-danger)', cursor: 'pointer' }}>
+                      <Trash2 aria-hidden="true" size={16} />
                     </button>
                   </div>
                 </div>
@@ -504,7 +536,7 @@ export default function RegistroSimulados() {
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
                   {reg.detalhesMaterias.map((d, i) => (
-                    <span key={i} style={chipStyle}>
+                    <span key={i} className="app-chip">
                       {d.materia}: {d.acertos}/{d.questoes}
                     </span>
                   ))}
@@ -525,26 +557,9 @@ function TabButton({ label, active, onClick }) {
   return (
     <button
       onClick={onClick}
-      style={{
-        padding: '8px 14px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold',
-        backgroundColor: active ? 'var(--accent-color, #2563eb)' : 'transparent',
-        color: active ? '#fff' : 'var(--text-secondary, #94a3b8)'
-      }}
+      className={`app-tab ${active ? 'app-tab--active' : 'app-tab--inactive'}`}
     >
       {label}
     </button>
   );
 }
-
-const formContainerStyle = { backgroundColor: 'var(--bg-card, #1e293b)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-color, #334155)' };
-const cardStyle = { backgroundColor: 'var(--bg-card, #1e293b)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color, #334155)', cursor: 'pointer' };
-const rowStyle = { backgroundColor: 'var(--bg-primary, #0f172a)', padding: '8px 12px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' };
-const inputStyle = { width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid var(--border-color, #475569)', backgroundColor: 'var(--bg-primary, #0f172a)', color: '#fff', boxSizing: 'border-box' };
-const labelStyle = { fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '4px' };
-const badgeStyle = { fontSize: '0.65rem', backgroundColor: '#3b82f633', color: '#60a5fa', padding: '2px 6px', borderRadius: '4px', fontWeight: 'bold' };
-const chipStyle = { fontSize: '0.68rem', backgroundColor: 'var(--bg-primary, #0f172a)', padding: '3px 6px', borderRadius: '4px', border: '1px solid #334155' };
-const btnDeleteStyle = { backgroundColor: '#ef444422', border: '1px solid #ef444444', color: '#ef4444', borderRadius: '6px', padding: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' };
-const btnIconStyle = { backgroundColor: 'var(--bg-primary, #0f172a)', border: '1px solid #334155', borderRadius: '6px', padding: '4px 6px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' };
-const btnAddMateriaStyle = { padding: '6px 12px', borderRadius: '6px', border: '1px solid #475569', backgroundColor: 'transparent', color: '#60a5fa', cursor: 'pointer', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '16px' };
-const btnSubmitGreen = { width: '100%', padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' };
-const btnSubmitBlue = { width: '100%', padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: 'var(--accent-color, #2563eb)', color: '#fff', fontWeight: 'bold', cursor: 'pointer' };

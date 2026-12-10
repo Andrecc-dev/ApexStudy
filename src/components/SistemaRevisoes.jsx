@@ -1,24 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { formatarDataLocal, somarDiasNaDataLocal } from '../utils/datas';
+import { gravarJSONSeguro, lerJSONSeguro, validarRevisoes } from '../utils/armazenamento';
+import { MATERIAS_ESTUDO } from '../data/materias';
 import { 
   BookOpen, Plus, CheckCircle, Calendar, AlertCircle, 
-  Trash2, Link, Image, Sparkles, Clock, RefreshCw 
+  Trash2, Link, Image, Sparkles, Clock
 } from 'lucide-react';
-
-const MATERIAS_LISTA = [
-  'Matemática', 'Português', 'Redação', 'Física', 'Química', 
-  'Biologia', 'História', 'Geografia', 'Filosofia/Sociologia', 'Outro'
-];
 
 export default function SistemaRevisoes() {
   // 1. ESTADO DE REVISÕES NO LOCALSTORAGE
   const [revisoes, setRevisoes] = useState(() => {
-    const salvo = localStorage.getItem('apexstudy_revisoes');
-    return salvo ? JSON.parse(salvo) : [];
+    return lerJSONSeguro('apexstudy_revisoes', [], validarRevisoes);
   });
 
   const [mostrarForm, setMostrarForm] = useState(false);
   const [filtroMateria, setFiltroMateria] = useState('Todas');
   const [toast, setToast] = useState(null);
+  const toastTimeoutRef = useRef(null);
 
   // Form de Nova Revisão
   const [materia, setMateria] = useState('Matemática');
@@ -30,12 +28,20 @@ export default function SistemaRevisoes() {
 
   // Persistir Dados
   useEffect(() => {
-    localStorage.setItem('apexstudy_revisoes', JSON.stringify(revisoes));
+    gravarJSONSeguro('apexstudy_revisoes', revisoes);
   }, [revisoes]);
 
+  useEffect(() => () => {
+    if (toastTimeoutRef.current !== null) clearTimeout(toastTimeoutRef.current);
+  }, []);
+
   const mostrarToast = (msg, status = 'sucesso') => {
+    if (toastTimeoutRef.current !== null) clearTimeout(toastTimeoutRef.current);
     setToast({ msg, status });
-    setTimeout(() => setToast(null), 2500);
+    toastTimeoutRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimeoutRef.current = null;
+    }, 2500);
   };
 
   // 2. SALVAR REVISÃO MANUALLY
@@ -43,7 +49,7 @@ export default function SistemaRevisoes() {
     e.preventDefault();
     if (!topico.trim()) return mostrarToast('Informe o tópico da revisão!', 'erro');
 
-    const hojeStr = new Date().toISOString().split('T')[0];
+    const hojeStr = formatarDataLocal();
 
     const nova = {
       id: `rev_${Date.now()}`,
@@ -68,7 +74,7 @@ export default function SistemaRevisoes() {
   // 3. AVANÇAR O CICLO DE REVISÃO (MÉTODO ESPAÇADO)
   const concluirRevisaoDoDia = (id) => {
     const hoje = new Date();
-    const hojeStr = hoje.toISOString().split('T')[0];
+    const hojeStr = formatarDataLocal(hoje);
 
     // Intervalos de dias para repetição espaçada
     const intervalosDias = [1, 7, 15, 30];
@@ -79,9 +85,7 @@ export default function SistemaRevisoes() {
         
         // Calcula a próxima data de revisão
         const diasParaSomar = intervalosDias[Math.min(proximoCiclo - 1, intervalosDias.length - 1)];
-        const proximaData = new Date();
-        proximaData.setDate(hoje.getDate() + diasParaSomar);
-        const proximaDataStr = proximaData.toISOString().split('T')[0];
+        const proximaDataStr = somarDiasNaDataLocal(hoje, diasParaSomar);
 
         return {
           ...item,
@@ -106,7 +110,7 @@ export default function SistemaRevisoes() {
   };
 
   // FILTROS E DATAS
-  const hojeStr = new Date().toISOString().split('T')[0];
+  const hojeStr = formatarDataLocal();
 
   const pendentesHoje = revisoes.filter(r => 
     r.proximaRevisao <= hojeStr && 
@@ -119,11 +123,11 @@ export default function SistemaRevisoes() {
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', position: 'relative' }}>
+    <div className="app-stack" style={{ gap: '14px', position: 'relative' }}>
       
       {/* TOAST DISCRETO */}
       {toast && (
-        <div style={{ position: 'fixed', top: 20, right: 20, zIndex: 2000, backgroundColor: toast.status === 'erro' ? '#ef4444' : '#10b981', color: '#fff', padding: '8px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div style={{ position: 'fixed', top: 20, right: 20, zIndex: 2000, backgroundColor: toast.status === 'erro' ? 'var(--color-danger)' : 'var(--color-success-action)', color: '#fff', padding: '8px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
           <Sparkles size={14} /> {toast.msg}
         </div>
       )}
@@ -138,22 +142,22 @@ export default function SistemaRevisoes() {
             Repetição espaçada inteligente para fixação de conteúdo.
           </p>
         </div>
-        <button onClick={() => setMostrarForm(!mostrarForm)} style={btnPrimary}>
+        <button type="button" onClick={() => setMostrarForm(!mostrarForm)} className="app-button app-button--primary app-button--small">
           <Plus size={16} /> {mostrarForm ? 'Fechar' : 'Nova Revisão'}
         </button>
       </div>
 
       {/* FORMULÁRIO DE CADASTRO */}
       {mostrarForm && (
-        <form onSubmit={salvarRevisao} style={boxContainer}>
+        <form onSubmit={salvarRevisao} className="app-panel app-panel--compact">
           <h4 style={{ margin: '0 0 10px 0', fontSize: '0.85rem', color: '#93c5fd' }}>Agendar Novo Tópico</h4>
           
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-            <select value={materia} onChange={e => setMateria(e.target.value)} style={inputStyle}>
-              {MATERIAS_LISTA.map(m => <option key={m} value={m}>{m}</option>)}
+            <select value={materia} onChange={e => setMateria(e.target.value)} className="app-input app-input--compact">
+              {MATERIAS_ESTUDO.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
 
-            <select value={tipo} onChange={e => setTipo(e.target.value)} style={inputStyle}>
+            <select value={tipo} onChange={e => setTipo(e.target.value)} className="app-input app-input--compact">
               <option value="erro">🎯 Caderno de Erros (Questão)</option>
               <option value="teoria">📘 Revisão Teórica / Resumo</option>
             </select>
@@ -164,7 +168,8 @@ export default function SistemaRevisoes() {
             placeholder="Tópico (ex: Leis de Newton, Concordância Verbal...)" 
             value={topico} 
             onChange={e => setTopico(e.target.value)} 
-            style={{ ...inputStyle, marginBottom: '8px' }} 
+            className="app-input app-input--compact"
+            style={{ marginBottom: '8px' }}
           />
 
           <textarea 
@@ -172,15 +177,16 @@ export default function SistemaRevisoes() {
             value={anotacao} 
             onChange={e => setAnotacao(e.target.value)} 
             rows={2} 
-            style={{ ...inputStyle, marginBottom: '8px', resize: 'vertical' }} 
+            className="app-input app-input--compact"
+            style={{ marginBottom: '8px', resize: 'vertical' }}
           />
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
-            <input type="url" placeholder="Link da Questão (opcional)" value={linkQuestao} onChange={e => setLinkQuestao(e.target.value)} style={inputStyle} />
-            <input type="url" placeholder="URL da Imagem/Print (opcional)" value={imagemUrl} onChange={e => setImagemUrl(e.target.value)} style={inputStyle} />
+            <input type="url" placeholder="Link da Questão (opcional)" value={linkQuestao} onChange={e => setLinkQuestao(e.target.value)} className="app-input app-input--compact" />
+            <input type="url" placeholder="URL da Imagem/Print (opcional)" value={imagemUrl} onChange={e => setImagemUrl(e.target.value)} className="app-input app-input--compact" />
           </div>
 
-          <button type="submit" style={{ ...btnSuccess, width: '100%', justifyContent: 'center' }}>Agendar Revisão</button>
+          <button type="submit" className="app-button app-button--success app-button--small app-button--full">Agendar Revisão</button>
         </form>
       )}
 
@@ -192,7 +198,7 @@ export default function SistemaRevisoes() {
         paddingBottom: '8px', /* Aumentei um pouquinho o padding pra barra de rolagem não encostar no botão */
         WebkitOverflowScrolling: 'touch' /* Deixa o scroll suave no mobile */
       }}>
-        {['Todas', ...MATERIAS_LISTA].map(m => (
+        {['Todas', ...MATERIAS_ESTUDO].map(m => (
           <button 
             key={m} 
             onClick={() => setFiltroMateria(m)} 
@@ -215,12 +221,12 @@ export default function SistemaRevisoes() {
 
       {/* SEÇÃO 1: REVISÕES PARA HOJE */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <h3 style={{ fontSize: '0.9rem', color: '#ef4444', margin: '4px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <h3 style={{ fontSize: '0.9rem', color: 'var(--color-danger)', margin: '4px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
           <AlertCircle size={16} /> Para Revisar Hoje ({pendentesHoje.length})
         </h3>
 
         {pendentesHoje.length === 0 ? (
-          <div style={{ ...boxContainer, textAlign: 'center', color: '#64748b', fontSize: '0.8rem', padding: '16px' }}>
+          <div className="app-panel app-panel--compact" style={{ textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.8rem', padding: '16px' }}>
             🎉 Nenhuma revisão pendente para hoje nesta matéria!
           </div>
         ) : (
@@ -261,7 +267,7 @@ function CardRevisao({ item, onConcluir, onDeletar, isHoje }) {
   const isErro = item.tipo === 'erro';
 
   return (
-    <div style={{ ...boxContainer, borderLeft: `4px solid ${isHoje ? '#ef4444' : '#3b82f6'}` }}>
+    <div className="app-panel app-panel--compact" style={{ borderLeft: `4px solid ${isHoje ? 'var(--color-danger)' : 'var(--accent-color)'}` }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
@@ -297,7 +303,7 @@ function CardRevisao({ item, onConcluir, onDeletar, isHoje }) {
         {/* BOTOES E STATUS */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
           {isHoje ? (
-            <button onClick={onConcluir} style={{ ...btnSuccess, padding: '6px 10px', fontSize: '0.75rem' }}>
+            <button type="button" onClick={onConcluir} className="app-button app-button--success" style={{ padding: '6px 10px', fontSize: '0.75rem' }}>
               <CheckCircle size={14} /> Revisado!
             </button>
           ) : (
@@ -306,8 +312,8 @@ function CardRevisao({ item, onConcluir, onDeletar, isHoje }) {
             </span>
           )}
 
-          <button onClick={onDeletar} style={btnGhost}>
-            <Trash2 size={14} color="#ef4444" />
+          <button type="button" onClick={onDeletar} aria-label={`Excluir revisão ${item.materia}: ${item.topico}`} className="app-icon-button app-icon-button--plain-danger">
+            <Trash2 aria-hidden="true" size={14} color="var(--color-danger)" />
           </button>
         </div>
       </div>
@@ -316,8 +322,3 @@ function CardRevisao({ item, onConcluir, onDeletar, isHoje }) {
 }
 
 // ESTILOS ENXUTOS
-const boxContainer = { backgroundColor: '#1e293b', padding: '12px', borderRadius: '10px', border: '1px solid #334155' };
-const inputStyle = { width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid #475569', backgroundColor: '#0f172a', color: '#fff', fontSize: '0.8rem', boxSizing: 'border-box' };
-const btnPrimary = { padding: '6px 12px', borderRadius: '6px', border: 'none', backgroundColor: '#2563eb', color: '#fff', fontWeight: 'bold', fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' };
-const btnSuccess = { padding: '6px 12px', borderRadius: '6px', border: 'none', backgroundColor: '#16a34a', color: '#fff', fontWeight: 'bold', fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' };
-const btnGhost = { background: 'none', border: 'none', cursor: 'pointer', padding: '2px', display: 'inline-flex', alignItems: 'center' };

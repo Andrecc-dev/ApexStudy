@@ -1,7 +1,6 @@
-import React from 'react';
 import { Menu, HelpCircle } from 'lucide-react';
 
-export default function Header({ onOpenMenu, onOpenTutorial }) {
+export default function Header({ onOpenMenu, onOpenTutorial, menuButtonRef, tutorialButtonRef }) {
   return (
     <header
       style={{
@@ -19,8 +18,9 @@ export default function Header({ onOpenMenu, onOpenTutorial }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <button
+          ref={menuButtonRef}
           onClick={onOpenMenu}
-          aria-label="Menu"
+          aria-label="Abrir menu de navegação"
           style={{
             backgroundColor: 'transparent',
             border: 'none',
@@ -31,7 +31,7 @@ export default function Header({ onOpenMenu, onOpenTutorial }) {
             alignItems: 'center'
           }}
         >
-          <Menu size={24} />
+          <Menu aria-hidden="true" size={24} />
         </button>
         
         {/* LOGO ADICIONADA AQUI SUBSTITUINDO O TEXTO */}
@@ -43,8 +43,10 @@ export default function Header({ onOpenMenu, onOpenTutorial }) {
       </div>
 
       <button
+        ref={tutorialButtonRef}
         onClick={onOpenTutorial}
         title="Dúvidas e Tutorial"
+        aria-label="Abrir dúvidas e tutorial"
         style={{
           backgroundColor: 'var(--bg-card, #1e293b)',
           border: '1px solid var(--border-color, #334155)',
@@ -58,7 +60,7 @@ export default function Header({ onOpenMenu, onOpenTutorial }) {
           cursor: 'pointer'
         }}
       >
-        <HelpCircle size={20} />
+        <HelpCircle aria-hidden="true" size={20} />
       </button>
     </header>
   );

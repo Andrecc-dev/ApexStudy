@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -15,8 +15,27 @@ import {
   Legend
 } from 'recharts';
 import { BarChart2, Award, Target, TrendingUp, Clock, Flame } from 'lucide-react';
+import {
+  lerJSONSeguro,
+  validarHistoricoSimulados,
+  validarQuestoes
+} from '../utils/armazenamento';
+import { formatarDataLocal } from '../utils/datas';
+import { agregarQuestoesPorMateria } from '../utils/questoes';
 
-export default function Graficos({ dadosEstudo = [] }) {
+function dataComoISO(data) {
+  if (typeof data !== 'string') return '';
+  let dataISO = '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(data)) dataISO = data;
+  const partes = data.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (partes) dataISO = `${partes[3]}-${partes[2]}-${partes[1]}`;
+  if (!dataISO) return '';
+
+  const [ano, mes, dia] = dataISO.split('-').map(Number);
+  return formatarDataLocal(new Date(ano, mes - 1, dia)) === dataISO ? dataISO : '';
+}
+
+export default function Graficos({ registrosEstudo = [] }) {
   const [questoes, setQuestoes] = useState([]);
   const [simulados, setSimulados] = useState([]);
   const [filtroPeriodo, setFiltroPeriodo] = useState('mensal'); // 'mensal' | 'total'
@@ -26,75 +45,88 @@ export default function Graficos({ dadosEstudo = [] }) {
   const [dadosSimulados, setDadosSimulados] = useState([]);
 
   useEffect(() => {
-    const qSalvas = JSON.parse(localStorage.getItem('apexstudy_questoes') || '[]');
-    const sSalvos = JSON.parse(localStorage.getItem('apexstudy_historico_simulados') || '[]');
+    const qSalvas = lerJSONSeguro('apexstudy_questoes', [], validarQuestoes);
+    const sSalvos = lerJSONSeguro('apexstudy_historico_simulados', [], validarHistoricoSimulados);
     
-    setQuestoes(qSalvas);
-    setSimulados(sSalvos);
     processarDados(qSalvas, sSalvos, filtroPeriodo);
   }, [filtroPeriodo]);
 
-  const processarDados = (listaQuestoes, listaSimulados, periodo) => {
-    const hoje = new Date();
-    const mesAtual = hoje.getMonth();
-    const anoAtual = hoje.getFullYear();
+  const mesAtual = formatarDataLocal().slice(0, 7);
+  const registrosEstudoFiltrados = registrosEstudo.filter((registro) =>
+    filtroPeriodo === 'total' || registro.data.startsWith(mesAtual)
+  );
+  const estudoPorMateria = {};
+  const estudoPorData = {};
 
-    // Filtragem por Período Mensal se ativado
-    const qFiltradas = listaQuestoes.filter((q) => {
-      if (periodo === 'total') return true;
-      if (!q.data) return true;
-      const partes = q.data.includes('/') ? q.data.split('/') : q.data.split('-');
-      const dataObj = q.data.includes('/')
-        ? new Date(partes[2], partes[1] - 1, partes[0])
-        : new Date(partes[0], partes[1] - 1, partes[2]);
-      
-      return dataObj.getMonth() === mesAtual && dataObj.getFullYear() === anoAtual;
-    });
+  registrosEstudoFiltrados.forEach((registro) => {
+    if (!estudoPorMateria[registro.materia]) {
+      estudoPorMateria[registro.materia] = { name: registro.materia, blocos: 0, tempoMinutos: 0 };
+    }
+    estudoPorMateria[registro.materia].blocos += 1;
+    estudoPorMateria[registro.materia].tempoMinutos += Number(registro.tempo) || 50;
+
+    if (!estudoPorData[registro.data]) {
+      estudoPorData[registro.data] = { data: registro.data, blocos: 0, tempoMinutos: 0 };
+    }
+    estudoPorData[registro.data].blocos += 1;
+    estudoPorData[registro.data].tempoMinutos += Number(registro.tempo) || 50;
+  });
+
+  const dadosEstudo = Object.values(estudoPorMateria);
+  const dadosEstudoPorData = Object.values(estudoPorData).sort((a, b) => a.data.localeCompare(b.data));
+
+  const processarDados = (listaQuestoes, listaSimulados, periodo) => {
+    const mesAtual = formatarDataLocal().slice(0, 7);
+    const pertenceAoPeriodo = (registro) =>
+      periodo === 'total' || dataComoISO(registro.data).slice(0, 7) === mesAtual;
+
+    const qFiltradas = listaQuestoes.filter(pertenceAoPeriodo);
+    const simuladosFiltrados = listaSimulados.filter(pertenceAoPeriodo);
+    setQuestoes(qFiltradas);
+    setSimulados(simuladosFiltrados);
 
     // 1. Evolução da Taxa de Acerto no Tempo
-    const porData = {};
+    const porData = new Map();
     qFiltradas.forEach((q) => {
-      const chaveData = q.data || 'Outros';
-      if (!porData[chaveData]) {
-        porData[chaveData] = { data: chaveData, acertos: 0, total: 0 };
-      }
-      porData[chaveData].total += Number(q.total) || 0;
-      porData[chaveData].acertos += Number(q.acertos) || 0;
+      const chaveData = dataComoISO(q.data) || 'Sem data';
+      const registroData = porData.get(chaveData) || { data: chaveData, acertos: 0, total: 0 };
+      registroData.total += Number(q.total) || 0;
+      registroData.acertos += Number(q.acertos) || 0;
+      porData.set(chaveData, registroData);
     });
 
-    const evolucaoArray = Object.values(porData).map((item) => ({
-      data: item.data.length > 5 ? item.data.slice(0, 5) : item.data,
-      taxaAcerto: item.total > 0 ? Math.round((item.acertos / item.total) * 100) : 0,
-      total: item.total
-    }));
+    const evolucaoArray = [...porData.values()]
+      .sort((a, b) => {
+        if (a.data === 'Sem data') return 1;
+        if (b.data === 'Sem data') return -1;
+        return a.data.localeCompare(b.data);
+      })
+      .map((item) => ({
+        data: item.data,
+        taxaAcerto: item.total > 0 ? Math.round((item.acertos / item.total) * 100) : 0,
+        total: item.total
+      }));
 
     setDadosEvolucao(evolucaoArray);
 
     // 2. Distribuição por Matéria
-    const porMateria = {};
-    qFiltradas.forEach((q) => {
-      const mat = q.materia || 'Geral';
-      if (!porMateria[mat]) {
-        porMateria[mat] = { name: mat, total: 0, acertos: 0 };
-      }
-      porMateria[mat].total += Number(q.total) || 0;
-      porMateria[mat].acertos += Number(q.acertos) || 0;
-    });
-
-    const materiasArray = Object.values(porMateria).map((item) => ({
-      name: item.name,
+    const materiasArray = agregarQuestoesPorMateria(qFiltradas).map((item) => ({
+      name: item.materia,
       value: item.total,
-      taxa: item.total > 0 ? Math.round((item.acertos / item.total) * 100) : 0
+      taxa: item.aproveitamento
     }));
 
     setDadosMaterias(materiasArray);
 
     // 3. Desempenho em Simulados
-    const simuladosFormatados = listaSimulados.slice(-6).map((s) => ({
-      nome: s.nomeSimulado ? s.nomeSimulado.slice(0, 12) + '...' : 'Simulado',
-      aproveitamento: s.aproveitamento || 0,
-      redacao: s.notaRedacao ? Math.round((s.notaRedacao / 1000) * 100) : 0
-    }));
+    const simuladosFormatados = [...simuladosFiltrados]
+      .sort((a, b) => dataComoISO(a.data).localeCompare(dataComoISO(b.data)))
+      .slice(-6)
+      .map((s) => ({
+        nome: s.nomeSimulado ? s.nomeSimulado.slice(0, 12) + '...' : 'Simulado',
+        aproveitamento: s.aproveitamento || 0,
+        redacao: s.notaRedacao ? Math.round((s.notaRedacao / 1000) * 100) : 0
+      }));
 
     setDadosSimulados(simuladosFormatados);
   };
@@ -104,6 +136,7 @@ export default function Graficos({ dadosEstudo = [] }) {
   const totalQuestoesFeitas = dadosMaterias.reduce((acc, curr) => acc + curr.value, 0);
   const totalMinutosEstudo = dadosEstudo.reduce((acc, curr) => acc + curr.tempoMinutos, 0);
   const totalBlocosEstudo = dadosEstudo.reduce((acc, curr) => acc + curr.blocos, 0);
+  const periodoEstudoLabel = filtroPeriodo === 'mensal' ? 'Mês atual' : 'Histórico';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -160,14 +193,14 @@ export default function Graficos({ dadosEstudo = [] }) {
             <div style={{ backgroundColor: 'var(--bg-card, #1e293b)', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-color, #334155)', display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Clock color="#8b5cf6" size={24} />
               <div>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary, #94a3b8)' }}>Horas de Estudo</span>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary, #94a3b8)' }}>Horas de Estudo ({periodoEstudoLabel})</span>
                 <h3 style={{ margin: 0, fontSize: '1.1rem' }}>{(totalMinutosEstudo / 60).toFixed(1)}h</h3>
               </div>
             </div>
             <div style={{ backgroundColor: 'var(--bg-card, #1e293b)', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-color, #334155)', display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Flame color="#f97316" size={24} />
               <div>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary, #94a3b8)' }}>Blocos Feitos</span>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary, #94a3b8)' }}>Blocos ({periodoEstudoLabel})</span>
                 <h3 style={{ margin: 0, fontSize: '1.1rem' }}>{totalBlocosEstudo}</h3>
               </div>
             </div>
@@ -181,7 +214,7 @@ export default function Graficos({ dadosEstudo = [] }) {
             <div style={{ backgroundColor: 'var(--bg-card, #1e293b)', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-color, #334155)', display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Award color="#10b981" size={24} />
               <div>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary, #94a3b8)' }}>Simulados</span>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary, #94a3b8)' }}>Simulados ({periodoEstudoLabel})</span>
                 <h3 style={{ margin: 0, fontSize: '1.1rem' }}>{simulados.length}</h3>
               </div>
             </div>
@@ -204,6 +237,26 @@ export default function Graficos({ dadosEstudo = [] }) {
                       <YAxis dataKey="name" type="category" stroke="#94a3b8" style={{ fontSize: '0.65rem' }} width={80} />
                       <Tooltip cursor={{ fill: '#334155', opacity: 0.4 }} contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px', color: '#fff', fontSize: '0.75rem' }} />
                       <Bar dataKey="tempoMinutos" fill="#8b5cf6" radius={[0, 4, 4, 0]} name="Minutos" barSize={20} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+
+            {dadosEstudoPorData.length > 0 && (
+              <div style={{ backgroundColor: 'var(--bg-card, #1e293b)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-color, #334155)' }}>
+                <h3 style={{ fontSize: '0.85rem', color: '#06b6d4', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <TrendingUp size={16} /> Estudo por Data ({periodoEstudoLabel})
+                </h3>
+                <div style={{ width: '100%', height: 240 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={dadosEstudoPorData} margin={{ top: 10, right: 10, left: -20, bottom: 45 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                      <XAxis dataKey="data" stroke="#94a3b8" interval="preserveStartEnd" angle={-35} textAnchor="end" height={55} style={{ fontSize: '0.65rem' }} />
+                      <YAxis stroke="#94a3b8" style={{ fontSize: '0.7rem' }} />
+                      <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px', color: '#fff', fontSize: '0.75rem' }} />
+                      <Legend wrapperStyle={{ fontSize: '0.7rem', color: '#94a3b8' }} />
+                      <Bar dataKey="tempoMinutos" fill="#06b6d4" radius={[4, 4, 0, 0]} name="Minutos estudados" />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -262,7 +315,7 @@ export default function Graficos({ dadosEstudo = [] }) {
             {dadosSimulados.length > 0 && (
               <div style={{ backgroundColor: 'var(--bg-card, #1e293b)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-color, #334155)' }}>
                 <h3 style={{ fontSize: '0.85rem', color: '#f59e0b', marginBottom: '14px' }}>
-                  🏆 Aproveitamento (Simulados)
+                  🏆 Aproveitamento (Simulados, {periodoEstudoLabel})
                 </h3>
                 <div style={{ width: '100%', height: 220 }}>
                   <ResponsiveContainer width="100%" height="100%">

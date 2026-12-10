@@ -47,3 +47,28 @@ export const PROVAS_OFICIAIS = [
     temRedacao: false
   }
 ];
+
+export const BANCAS_SUGERIDAS = [
+  'ENEM', 'Cebraspe (CESPE)', 'Vunesp', 'FGV', 'FCC', 'IBFC', 'Instituto AOCP', 'Outra'
+];
+
+export const IDS_LEGADOS_PROVAS_OFICIAIS = {
+  enem_dia1: 'ENEM_2025_DIA1',
+  enem_dia2: 'ENEM_2025_DIA2',
+  fuvest_fase1: 'FUVEST_2025_FASE1'
+};
+
+// Adapta o acervo para o formato usado pelo módulo de registro de simulados.
+export const MODELOS_PROVAS_OFICIAIS = PROVAS_OFICIAIS.map((prova) => ({
+  id: prova.id,
+  nome: prova.nome,
+  banca: prova.banca,
+  ano: prova.ano,
+  categoria: prova.categoria,
+  pesoDificuldade: prova.pesoDificuldade,
+  materias: prova.matriz.map(({ materia, totalQuestoes }) => ({
+    nome: materia,
+    questoes: totalQuestoes
+  })),
+  temRedacao: prova.temRedacao
+}));

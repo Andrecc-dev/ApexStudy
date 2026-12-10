@@ -1,23 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Target, CheckCircle2, XCircle, Plus, Trash2, Brain, TrendingUp } from 'lucide-react';
-
-const MATERIAS_LISTA = [
-  'Matemática',
-  'Português',
-  'Redação',
-  'Física',
-  'Química',
-  'Biologia',
-  'História',
-  'Geografia',
-  'Filosofia/Sociologia',
-  'Outro'
-];
+import { gravarJSONSeguro, lerJSONSeguro, validarQuestoes } from '../utils/armazenamento';
+import { MATERIAS_ESTUDO } from '../data/materias';
+import { calcularResumoQuestoes } from '../utils/questoes';
 
 export default function BancoQuestoes() {
   const [registros, setRegistros] = useState(() => {
-    const salvo = localStorage.getItem('apexstudy_questoes');
-    return salvo ? JSON.parse(salvo) : [];
+    return lerJSONSeguro('apexstudy_questoes', [], validarQuestoes);
   });
 
   const [materia, setMateria] = useState('Matemática');
@@ -28,7 +17,7 @@ export default function BancoQuestoes() {
   const [visaoGeral, setVisaoGeral] = useState('desempenho'); // 'desempenho' ou 'historico'
 
   useEffect(() => {
-    localStorage.setItem('apexstudy_questoes', JSON.stringify(registros));
+    gravarJSONSeguro('apexstudy_questoes', registros);
   }, [registros]);
 
   const salvarTreino = (e) => {
@@ -81,7 +70,7 @@ export default function BancoQuestoes() {
   };
 
   // Cálculo por Matéria
-  const diagnosticoPorMateria = MATERIAS_LISTA.map((mat) => {
+  const diagnosticoPorMateria = MATERIAS_ESTUDO.map((mat) => {
     const treinosDaMateria = registros.filter((r) => r.materia === mat);
     const totalFeito = treinosDaMateria.reduce((acc, curr) => acc + curr.total, 0);
     const totalAcertos = treinosDaMateria.reduce((acc, curr) => acc + curr.acertos, 0);
@@ -93,13 +82,13 @@ export default function BancoQuestoes() {
     if (aproveitamento !== null) {
       if (aproveitamento >= 75) {
         nivel = 'Facilidade (Dominado)';
-        cor = '#22c55e';
+        cor = 'var(--color-success)';
       } else if (aproveitamento >= 55) {
         nivel = 'Mediano (Atenção)';
-        cor = '#eab308';
+        cor = 'var(--color-caution)';
       } else {
         nivel = 'Dificuldade (Focar!)';
-        cor = '#ef4444';
+        cor = 'var(--color-danger)';
       }
     }
 
@@ -114,14 +103,15 @@ export default function BancoQuestoes() {
   }).filter((item) => item.totalFeito > 0);
 
   // Métricas Totais
-  const totalQuestoesFeitas = registros.reduce((acc, curr) => acc + curr.total, 0);
-  const totalAcertosGerais = registros.reduce((acc, curr) => acc + curr.acertos, 0);
+  const resumoQuestoes = calcularResumoQuestoes(registros);
+  const totalQuestoesFeitas = resumoQuestoes.totalQuestoes;
+  const totalAcertosGerais = resumoQuestoes.totalAcertos;
   const taxaAproveitamentoGeral = totalQuestoesFeitas > 0 
     ? Math.round((totalAcertosGerais / totalQuestoesFeitas) * 100) 
     : 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div className="app-stack">
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
@@ -133,20 +123,9 @@ export default function BancoQuestoes() {
           </p>
         </div>
         <button
+          type="button"
           onClick={() => setMostrarForm(!mostrarForm)}
-          style={{
-            padding: '8px 12px',
-            borderRadius: '6px',
-            border: 'none',
-            backgroundColor: 'var(--accent-color, #2563eb)',
-            color: 'var(--text-on-accent, #fff)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '0.8rem',
-            fontWeight: 'bold'
-          }}
+          className="app-button app-button--primary app-button--small"
         >
           <Plus size={16} /> Registrar
         </button>
@@ -154,17 +133,17 @@ export default function BancoQuestoes() {
 
       {/* Cards de Métricas Gerais */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
-        <div style={{ backgroundColor: 'var(--bg-card, #1e293b)', padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color, #334155)', textAlign: 'center' }}>
+        <div className="app-panel app-panel--metric">
           <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary, #94a3b8)' }}>Resolvidas</span>
           <h3 style={{ margin: '4px 0 0 0', fontSize: '1.1rem', color: 'var(--text-primary, #f8fafc)' }}>{totalQuestoesFeitas}</h3>
         </div>
-        <div style={{ backgroundColor: 'var(--bg-card, #1e293b)', padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color, #334155)', textAlign: 'center' }}>
-          <span style={{ fontSize: '0.7rem', color: '#22c55e' }}>Acertos</span>
-          <h3 style={{ margin: '4px 0 0 0', fontSize: '1.1rem', color: '#22c55e' }}>{totalAcertosGerais}</h3>
+        <div className="app-panel app-panel--metric">
+          <span style={{ fontSize: '0.7rem', color: 'var(--color-success)' }}>Acertos</span>
+          <h3 style={{ margin: '4px 0 0 0', fontSize: '1.1rem', color: 'var(--color-success)' }}>{totalAcertosGerais}</h3>
         </div>
-        <div style={{ backgroundColor: 'var(--bg-card, #1e293b)', padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color, #334155)', textAlign: 'center' }}>
-          <span style={{ fontSize: '0.7rem', color: '#eab308' }}>Geral</span>
-          <h3 style={{ margin: '4px 0 0 0', fontSize: '1.1rem', color: taxaAproveitamentoGeral >= 70 ? '#22c55e' : '#eab308' }}>
+        <div className="app-panel app-panel--metric">
+          <span style={{ fontSize: '0.7rem', color: 'var(--color-caution)' }}>Geral</span>
+          <h3 style={{ margin: '4px 0 0 0', fontSize: '1.1rem', color: taxaAproveitamentoGeral >= 70 ? 'var(--color-success)' : 'var(--color-caution)' }}>
             {taxaAproveitamentoGeral}%
           </h3>
         </div>
@@ -172,15 +151,15 @@ export default function BancoQuestoes() {
 
       {/* Formulário de Novo Registro */}
       {mostrarForm && (
-        <form onSubmit={salvarTreino} style={{ backgroundColor: 'var(--bg-card, #1e293b)', padding: '16px', borderRadius: '10px', border: '1px solid var(--border-color, #334155)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <form onSubmit={salvarTreino} className="app-panel app-panel--form app-stack" style={{ borderRadius: '10px', gap: '12px' }}>
           <h4 style={{ margin: 0, fontSize: '0.9rem', color: 'var(--accent-text, #93c5fd)' }}>Registrar Bloco de Questões</h4>
           
           <select
             value={materia}
             onChange={(e) => setMateria(e.target.value)}
-            style={{ padding: '10px', borderRadius: '6px', border: '1px solid var(--border-color, #475569)', backgroundColor: 'var(--bg-primary, #0f172a)', color: 'var(--text-primary, #fff)', fontSize: '0.85rem' }}
+            className="app-input app-input--medium"
           >
-            {MATERIAS_LISTA.map((mat) => (
+            {MATERIAS_ESTUDO.map((mat) => (
               <option key={mat} value={mat}>{mat}</option>
             ))}
           </select>
@@ -190,7 +169,7 @@ export default function BancoQuestoes() {
             placeholder="Tópico (ex: Porcentagem, Leis de Newton)"
             value={topico}
             onChange={(e) => setTopico(e.target.value)}
-            style={{ padding: '10px', borderRadius: '6px', border: '1px solid var(--border-color, #475569)', backgroundColor: 'var(--bg-primary, #0f172a)', color: 'var(--text-primary, #fff)', fontSize: '0.85rem' }}
+            className="app-input app-input--medium"
           />
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -202,7 +181,7 @@ export default function BancoQuestoes() {
                 placeholder="Ex: 20"
                 value={totalQuestoes}
                 onChange={(e) => setTotalQuestoes(e.target.value)}
-                style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid var(--border-color, #475569)', backgroundColor: 'var(--bg-primary, #0f172a)', color: 'var(--text-primary, #fff)', fontSize: '0.85rem', boxSizing: 'border-box' }}
+                className="app-input app-input--medium"
               />
             </div>
             <div>
@@ -213,12 +192,12 @@ export default function BancoQuestoes() {
                 placeholder="Ex: 16"
                 value={acertos}
                 onChange={(e) => setAcertos(e.target.value)}
-                style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid var(--border-color, #475569)', backgroundColor: 'var(--bg-primary, #0f172a)', color: 'var(--text-primary, #fff)', fontSize: '0.85rem', boxSizing: 'border-box' }}
+                className="app-input app-input--medium"
               />
             </div>
           </div>
 
-          <button type="submit" style={{ padding: '10px', borderRadius: '6px', border: 'none', backgroundColor: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginTop: '4px' }}>
+          <button type="submit" className="app-button app-button--success app-button--large" style={{ marginTop: '4px' }}>
             Salvar Resultado
           </button>
         </form>
@@ -350,15 +329,17 @@ export default function BancoQuestoes() {
                     <span style={{
                       fontSize: '1rem',
                       fontWeight: 'bold',
-                      color: item.porcentagem >= 75 ? '#22c55e' : item.porcentagem >= 55 ? '#eab308' : '#ef4444'
+                      color: item.porcentagem >= 75 ? 'var(--color-success)' : item.porcentagem >= 55 ? 'var(--color-caution)' : 'var(--color-danger)'
                     }}>
                       {item.porcentagem}%
                     </span>
                     <button
+                      type="button"
                       onClick={() => deletarRegistro(item.id)}
-                      style={{ backgroundColor: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '4px' }}
+                      aria-label={`Excluir registro de ${item.materia}${item.topico ? `: ${item.topico}` : ''}`}
+                      className="app-icon-button app-icon-button--plain-danger app-icon-button--compact"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 aria-hidden="true" size={16} />
                     </button>
                   </div>
                 </div>
@@ -374,7 +355,7 @@ export default function BancoQuestoes() {
                   border: '1px solid var(--border-color, #334155)',
                   fontSize: '0.8rem'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#22c55e', fontWeight: '600' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-success)', fontWeight: '600' }}>
                     <CheckCircle2 size={15} />
                     <span>{item.acertos} acertos</span>
                   </div>

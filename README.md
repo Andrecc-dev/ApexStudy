@@ -1,66 +1,62 @@
-# 📚 ApexStudy Axios
+# ApexStudy
 
-> "O ApexStudy Axios não existe para controlar o estudante. Ele existe para tornar visível o progresso que, muitas vezes, passa despercebido. Cada tarefa concluída, cada hora estudada e cada questão respondida devem reforçar a sensação de avanço rumo ao objetivo final."
+Plataforma pessoal para organizar a rotina de estudos e acompanhar o progresso. A interface foi criada em português e prioriza o uso em celulares e computadores.
 
----
+## Recursos
 
-## 📄 Visão Geral do Produto
+- **Rotina de estudos:** cronograma semanal, ocorrências concluídas por data e cronômetro de foco ajustável.
+- **Banco de questões:** registro de blocos de questões e diagnóstico de aproveitamento por matéria.
+- **Simulados:** modelos oficiais e personalizados, registro de resultados e histórico.
+- **Revisões:** agendamento de tópicos, anotações, links, imagens e acompanhamento das revisões pendentes.
+- **Gráficos:** evolução do estudo e desempenho em questões e simulados, com filtros mensal e histórico total.
+- **Preferências:** temas escuro, claro e alto contraste, além de escala de fonte ajustável.
+- **Instalação PWA:** instalação pelo navegador compatível e cache do shell da aplicação para abertura offline.
 
-O **ApexStudy Axios** é um sistema de gerenciamento de estudos de alta performance projetado para transformar rotinas complexas em jornadas visuais e motivadoras.
+## Tecnologias
 
-Desenvolvido com foco **Mobile-First**, a plataforma elimina a fricção de planilhas e cadernos, entregando uma interface *Dark Mode* limpa, fluida e acessível tanto no celular quanto no computador.
+- React 19 e JavaScript (ES modules)
+- Vite 8
+- Recharts para gráficos
+- Lucide React para ícones
+- CSS com variáveis de tema e estilos compartilhados, além de estilos locais de componentes
+- `localStorage` para dados e preferências do usuário
+- Manifesto e service worker para instalação e cache PWA
 
----
+Os dados de estudo ficam no armazenamento local do navegador. A aplicação não tem conta, servidor de sincronização ou cópia automática entre dispositivos. Quando o acesso ao armazenamento falha, o app avisa; dados pendentes podem ser exportados pela interface.
 
-## 🎯 Pilares de Design & UX
+## Requisitos
 
-* ⚡ **Simplicidade Operacional:** Ações principais executáveis com apenas um toque ou clique.
-* 📱 **Mobile-First Real:** Projetado para a tela do celular, adaptando-se perfeitamente a desktops.
-* 🔔 **Feedback Sensorial:** Alarme sonoro integrado e alertas visuais ao finalizar os blocos de estudo.
-* ⚙️ **Flexibilidade Guiada:** Pré-configurado para o ENEM/Vestibulares, mas 100% customizável para qualquer objetivo.
-* 📈 **Sensação de Avanço:** Métricas diárias de tempo acumulado e blocos concluídos em tempo real.
+Instale uma versão do Node.js compatível com Vite 8 e o npm.
 
----
+## Desenvolvimento
 
-## 🚀 Funcionalidades do MVP (Fase 1)
+```bash
+npm install
+npm run dev
+```
 
-O MVP foca no **ciclo diário essencial de estudos** (Executar $\rightarrow$ Registrar $\rightarrow$ Acompanhar):
+## Verificações e build
 
-### 1. Dashboard & Cronômetro de Foco
-* **Timer Ajustável:** Contagem regressiva para blocos de estudo (padrão 50 min) com atalhos de $\pm 5\text{ min}$.
-* **Alarme Sonoro Nativo:** Bipe de conclusão gerado via áudio nativo do navegador ao zerar o tempo.
-* **Barra de Progresso Dinâmica:** Porcentagem do dia calculada automaticamente conforme as tarefas são marcadas.
+```bash
+npm run lint
+npm run build
+npm run preview
+```
 
-### 2. Gerenciador de Cronograma Semanal
-* **Navegação por Dias:** Filtro rápido de Segunda a Domingo com barra de rolagem customizada.
-* **Seletor de Data Integrado:** Sincronização automática do dia da semana ao escolher qualquer data no calendário.
-* **Edição & Persistência:** Adição e remoção de tarefas em tempo real com salvamento local automático.
+O service worker é registrado no build de produção. Para instalação PWA em hospedagem, sirva o site por HTTPS; `localhost` é aceito durante o desenvolvimento. O botão de instalação apresenta instruções para navegadores sem prompt automático.
 
-### 3. Gestão Visual de Matérias & Métricas
-* **Identificação por Cores:** Codificação visual para Matemática, Português, Redação, Ciências da Natureza, Humanas e Revisões.
-* **Painel de Desempenho:** Rastreamento contínuo do total de blocos concluídos e horas líquidas estudadas.
+## Organização do código
 
-### 4. Suporte PWA (Progressive Web App)
-* **Instalação Simplificada:** Botão inteligente no topo para instalar o app direto na tela inicial do celular ou desktop.
+```text
+src/
+  components/   telas e componentes da interface
+  data/         matérias, cores e acervo de provas
+  hooks/        comportamentos compartilhados da interface
+  utils/        datas, armazenamento, preferências e regras de domínio
+public/
+  images/       marcas e ícones da aplicação
+  manifest.webmanifest
+  sw.js
+```
 
----
-
-## 🛠️ Arquitetura Técnica & Stack
-
-* **Core:** [React 18](https://react.dev/) + [Vite]( https://vitejs.dev/)
-* **Linguagem:** JavaScript (ES6+)
-* **Estilização:** CSS Customizado (CSS-in-JS + Flexbox / CSS Grid / Scrollbar estilizada)
-* **Ícones:** [Lucide React](https://lucide.dev/)
-* **Som:** Web Audio API (Sintetizador nativo sem arquivos de áudio externos)
-* **Persistência de Dados:** `LocalStorage` do navegador
-* **Deploy & CI/CD:** [Vercel](https://vercel.com/)
-
----
-
-## 🛣️ Roadmap de Evolução
-
-[ MVP - Fase 1 ] ────────► [ Fase 2 ] ──────────────► [ Fase 3 ]
-• Rotina Diária            • Banco de Questões        • Sistema de Conquistas
-• Cronograma Adaptável     • Registro de Simulados    • Exportação de Relatórios
-• Timer com Alarme         • Sistema de Revisões      • Sincronização em Nuvem
-• Suporte PWA / Celular    • Gráficos Mensais         • Timer Pomodoro Configurável
+`public/images/ApexStudy.png` é a arte quadrada de origem dos ícones PWA nos tamanhos instaláveis. `LogoOficial.png` é a marca horizontal usada no cabeçalho e na Sidebar.

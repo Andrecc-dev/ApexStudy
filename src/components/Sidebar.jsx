@@ -1,9 +1,10 @@
-import React from 'react';
 import { X, Calendar, Target, FileText, RefreshCw, BarChart2, HelpCircle, Moon, Sun, Eye } from 'lucide-react';
+import useDialogAcessivel from '../hooks/useDialogAcessivel';
 
 export default function Sidebar({
   isOpen,
   onClose,
+  focoAlternativoRef,
   abaAtiva,
   setAbaAtiva,
   abrirTutorial,
@@ -12,6 +13,7 @@ export default function Sidebar({
   escalaFonte,
   setEscalaFonte
 }) {
+  const dialogRef = useDialogAcessivel(isOpen, onClose, focoAlternativoRef);
   if (!isOpen) return null;
 
   const diminuirFonte = () => {
@@ -61,6 +63,11 @@ export default function Sidebar({
           boxShadow: '4px 0 20px rgba(0,0,0,0.3)',
           overflowY: 'auto'
         }}
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu de navegação do ApexStudy"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         {/* PARTE SUPERIOR: TÍTULO E MÓDULOS */}
@@ -82,6 +89,9 @@ export default function Sidebar({
             />
             
             <button
+              type="button"
+              data-dialog-initial-focus
+              aria-label="Fechar menu de navegação"
               onClick={onClose}
               style={{
                 backgroundColor: 'transparent',
@@ -91,7 +101,7 @@ export default function Sidebar({
                 padding: '4px'
               }}
             >
-              <X size={20} />
+              <X aria-hidden="true" size={20} />
             </button>
           </div>
 
@@ -112,100 +122,40 @@ export default function Sidebar({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <button
               onClick={() => navegarPara('rotina')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '10px 12px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: abaAtiva === 'rotina' ? 'var(--accent-color, #2563eb)' : 'transparent',
-                color: abaAtiva === 'rotina' ? '#fff' : 'var(--text-primary, #cbd5e1)',
-                fontWeight: '500',
-                fontSize: '0.9rem',
-                cursor: 'pointer',
-                textAlign: 'left'
-              }}
+              className="sidebar-nav-button"
+              aria-current={abaAtiva === 'rotina' ? 'page' : undefined}
             >
               <Calendar size={18} /> Rotina de Estudos
             </button>
 
             <button
               onClick={() => navegarPara('questoes')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '10px 12px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: abaAtiva === 'questoes' ? 'var(--accent-color, #2563eb)' : 'transparent',
-                color: abaAtiva === 'questoes' ? '#fff' : 'var(--text-primary, #cbd5e1)',
-                fontWeight: '500',
-                fontSize: '0.9rem',
-                cursor: 'pointer',
-                textAlign: 'left'
-              }}
+              className="sidebar-nav-button"
+              aria-current={abaAtiva === 'questoes' ? 'page' : undefined}
             >
               <Target size={18} /> Banco de Questões
             </button>
 
             <button
               onClick={() => navegarPara('simulados')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '10px 12px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: abaAtiva === 'simulados' ? 'var(--accent-color, #2563eb)' : 'transparent',
-                color: abaAtiva === 'simulados' ? '#fff' : 'var(--text-primary, #cbd5e1)',
-                fontWeight: '500',
-                fontSize: '0.9rem',
-                cursor: 'pointer',
-                textAlign: 'left'
-              }}
+              className="sidebar-nav-button"
+              aria-current={abaAtiva === 'simulados' ? 'page' : undefined}
             >
               <FileText size={18} /> Registro de Simulados
             </button>
 
             <button
               onClick={() => navegarPara('revisoes')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '10px 12px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: abaAtiva === 'revisoes' ? 'var(--accent-color, #2563eb)' : 'transparent',
-                color: abaAtiva === 'revisoes' ? '#fff' : 'var(--text-primary, #cbd5e1)',
-                fontWeight: '500',
-                fontSize: '0.9rem',
-                cursor: 'pointer',
-                textAlign: 'left'
-              }}
+              className="sidebar-nav-button"
+              aria-current={abaAtiva === 'revisoes' ? 'page' : undefined}
             >
               <RefreshCw size={18} /> Sistema de Revisões
             </button>
 
             <button
               onClick={() => navegarPara('graficos')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '10px 12px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: abaAtiva === 'graficos' ? 'var(--accent-color, #2563eb)' : 'transparent',
-                color: abaAtiva === 'graficos' ? '#fff' : 'var(--text-primary, #cbd5e1)',
-                fontWeight: '500',
-                fontSize: '0.9rem',
-                cursor: 'pointer',
-                textAlign: 'left'
-              }}
+              className="sidebar-nav-button"
+              aria-current={abaAtiva === 'graficos' ? 'page' : undefined}
             >
               <BarChart2 size={18} /> Gráficos e Desempenho
             </button>
@@ -257,46 +207,19 @@ export default function Sidebar({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
               <button
                 onClick={diminuirFonte}
-                style={{
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border: '1px solid var(--border-color, #475569)',
-                  backgroundColor: 'var(--bg-primary, #0f172a)',
-                  color: 'var(--text-primary, #fff)',
-                  cursor: 'pointer',
-                  fontSize: '0.8rem',
-                  fontWeight: 'bold'
-                }}
+                className="sidebar-font-button"
               >
                 A -
               </button>
               <button
                 onClick={resetarFonte}
-                style={{
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  backgroundColor: 'var(--accent-color, #2563eb)',
-                  color: 'var(--text-on-accent, #fff)',
-                  cursor: 'pointer',
-                  fontSize: '0.75rem',
-                  fontWeight: 'bold'
-                }}
+                className="sidebar-font-button sidebar-font-button--reset"
               >
                 100%
               </button>
               <button
                 onClick={aumentarFonte}
-                style={{
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border: '1px solid var(--border-color, #475569)',
-                  backgroundColor: 'var(--bg-primary, #0f172a)',
-                  color: 'var(--text-primary, #fff)',
-                  cursor: 'pointer',
-                  fontSize: '0.8rem',
-                  fontWeight: 'bold'
-                }}
+                className="sidebar-font-button"
               >
                 A +
               </button>
@@ -323,82 +246,31 @@ export default function Sidebar({
               <button
                 onClick={() => setTemaAtual('dark')}
                 title="Tema Escuro"
-                style={{
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border:
-                    temaAtual === 'dark'
-                      ? '1px solid var(--accent-color, #2563eb)'
-                      : '1px solid var(--border-color, #475569)',
-                  backgroundColor:
-                    temaAtual === 'dark'
-                      ? 'var(--accent-color, #2563eb)'
-                      : 'var(--bg-primary, #0f172a)',
-                  color:
-                    temaAtual === 'dark'
-                      ? 'var(--text-on-accent, #fff)'
-                      : 'var(--text-primary, #fff)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'center'
-                }}
+                aria-label="Usar tema escuro"
+                aria-pressed={temaAtual === 'dark'}
+                className="sidebar-theme-button"
               >
-                <Moon size={16} />
+                <Moon aria-hidden="true" size={16} />
               </button>
 
               <button
                 onClick={() => setTemaAtual('light')}
                 title="Tema Claro"
-                style={{
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border:
-                    temaAtual === 'light'
-                      ? '1px solid var(--accent-color, #2563eb)'
-                      : '1px solid var(--border-color, #475569)',
-                  backgroundColor:
-                    temaAtual === 'light'
-                      ? 'var(--accent-color, #2563eb)'
-                      : 'var(--bg-primary, #0f172a)',
-                  color:
-                    temaAtual === 'light'
-                      ? 'var(--text-on-accent, #fff)'
-                      : 'var(--text-primary, #fff)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'center'
-                }}
+                aria-label="Usar tema claro"
+                aria-pressed={temaAtual === 'light'}
+                className="sidebar-theme-button"
               >
-                <Sun size={16} />
+                <Sun aria-hidden="true" size={16} />
               </button>
 
               <button
                 onClick={() => setTemaAtual('high-contrast')}
                 title="Alto Contraste"
-                style={{
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border:
-                    temaAtual === 'high-contrast'
-                      ? '1px solid var(--accent-color, #2563eb)'
-                      : '1px solid var(--border-color, #475569)',
-                  backgroundColor:
-                    temaAtual === 'high-contrast'
-                      ? 'var(--accent-color, #2563eb)'
-                      : 'var(--bg-primary, #0f172a)',
-                  color:
-                    temaAtual === 'high-contrast'
-                      ? 'var(--text-on-accent, #fff)'
-                      : 'var(--text-primary, #fff)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'center'
-                }}
+                aria-label="Usar tema de alto contraste"
+                aria-pressed={temaAtual === 'high-contrast'}
+                className="sidebar-theme-button"
               >
-                <Eye size={16} />
+                <Eye aria-hidden="true" size={16} />
               </button>
             </div>
           </div>
